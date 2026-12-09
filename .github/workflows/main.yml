@@ -1,0 +1,32 @@
+name: Windows-RDP-24x7
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp-loop:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Setup RDP & User
+        run: |
+          net user runneradmin Pass@1234 /add
+          net user runneradmin Pass@1234
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+      - name: Connect Tailscale
+        run: |
+          Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi" -OutFile "ts.msi"
+          Start-Process msiexec.exe -Wait -ArgumentList '/I ts.msi /quiet'
+          & "C:\Program Files\Tailscale\tailscale.exe" up --authkey=${{ secrets.TS_AUTHKEY }} --hostname=win-rdp-live
+
+      - name: Run for 5 Hours 50 Mins
+        run: Start-Sleep -Seconds 21000
+
+      - name: Trigger Next 6-Hour Session Automatically
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run "Windows-RDP-24x7" --repo ${{ github.repository }}
+          
